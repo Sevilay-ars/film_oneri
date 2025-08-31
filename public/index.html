@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Film Öneri Sitesi</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+/* Gradient Arka Plan */
+body {
+  background: linear-gradient(-45deg, #ff9a9e, #fad0c4, #a18cd1, #fbc2eb);
+  background-size: 400% 400%;
+  animation: gradientBG 15s ease infinite;
+}
+@keyframes gradientBG { 0%{background-position:0%50%} 50%{background-position:100%50%} 100%{background-position:0%50%} }
+
+/* Movie kart animasyonu */
+.movie-card { opacity:0; transform: translateY(20px); transition: all 0.5s ease; }
+.movie-card.show { opacity:1; transform: translateY(0); }
+
+/* Modal */
+.modal-bg { background: rgba(0,0,0,0.7); position: fixed; top:0; left:0; width:100%; height:100%; display:flex; align-items:center; justify-content:center; opacity:0; visibility:hidden; transition: opacity 0.3s, visibility 0.3s; backdrop-filter: blur(4px); z-index:50; }
+.modal-bg.active { opacity:1; visibility:visible; }
+.modal-content { background:#000; border-radius:10px; overflow:hidden; max-width:800px; width:90%; animation: fadeIn 0.3s; }
+@keyframes fadeIn { from{opacity:0; transform: scale(0.95);} to{opacity:1; transform: scale(1);} }
+
+/* Sidebar */
+.category-sidebar {
+  position: fixed; right:0; top:0; height:100vh; width:180px;
+  background: rgba(255,255,255,0.85); border-radius: 10px 0 0 10px;
+  padding:1rem; display:flex; flex-direction:column; gap:0.5rem; overflow-y:auto;
+}
+.category-btn {
+  padding:0.75rem 1rem; border-radius:5px; cursor:pointer; background-color:#f97316; color:white; transition: all 0.3s;
+}
+.category-btn:hover { transform: translateX(-5px); background-color:#ea580c; }
+
+/* Pagination */
+.pagination button { margin:0 5px; padding:5px 10px; border-radius:5px; border:none; cursor:pointer; background-color:#f97316; color:white; transition:0.3s; }
+.pagination button:hover { background-color:#ea580c; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col items-center">
+
+<h1 class="text-3xl font-bold text-center my-6 text-white">Film Öneri Sitesi</h1>
+
+<!-- Arama -->
+<div class="mb-6">
+  <input type="text" id="searchInput" placeholder="Film ara..." class="p-2 border rounded-lg w-64 transition-all duration-300 ease-in-out focus:w-80 focus:border-blue-500 focus:ring-2 focus:ring-blue-300" />
+</div>
+
+<!-- Film grid -->
+<div id="movies" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 px-4" style="margin-right:200px;"></div>
+
+<!-- Pagination -->
+<div class="pagination my-6 flex justify-center" id="pagination"></div>
+
+<!-- Modal -->
+<div id="modal" class="modal-bg" onclick="closeModal(event)">
+  <div class="modal-content" id="modalContent"></div>
+</div>
+
+<!-- Kategori Sidebar -->
+<div class="category-sidebar" id="categorySidebar">
+  <button class="category-btn" data-category="all">Tüm Kategoriler</button>
+  <button class="category-btn" data-category="action">Action</button>
+  <button class="category-btn" data-category="drama">Drama</button>
+  <button class="category-btn" data-category="comedy">Comedy</button>
+</div>
+
+<script>
+let allMovies = [];
+const moviesPerPage = 6;
+let currentPage = 1;
+let filteredMovies = [];
+
+const container = document.getElementById('movies');
+const paginationContainer = document.getElementById('pagination');
+
+fetch('/api/movies')
+  .then(res => res.json())
+  .then(data => {
+    allMovies = data;
+    filteredMovies = allMovies;
+    displayMovies();
+  });
+
+function displayMovies(){
+  container.innerHTML = '';
+  const start = (currentPage-1)*moviesPerPage;
+  const end = start + moviesPerPage;
+  const pageMovies = filteredMovies.slice(start,end);
+
+  pageMovies.forEach((movie,i) => {
+    const div = document.createElement('div');
+    div.className = 'bg-white rounded-lg shadow-lg overflow-hidden transform transition hover:scale-105 movie-card';
+    div.innerHTML = `
+      <img src="${movie.poster}" alt="${movie.title}" class="w-full h-64 object-cover">
+      <div class="p-4">
+        <h3 class="font-bold text-lg">${movie.title} (${movie.year})</h3>
+        <p class="text-gray-600 text-sm mt-2">${movie.overview || ''}</p>
+        <p class="text-gray-500 text-xs mt-1">Kategori: ${movie.category}</p>
+        <button class="mt-3 px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700" onclick="playTrailer(${movie.tmdbId})">Fragman İzle</button>
+      </div>
+    `;
+    container.appendChild(div);
+    setTimeout(() => div.classList.add('show'), i*100);
+  });
+
+  displayPagination();
+}
+
+function displayPagination(){
+  paginationContainer.innerHTML = '';
+  const totalPages = Math.ceil(filteredMovies.length / moviesPerPage);
+  for(let i=1;i<=totalPages;i++){
+    const btn = document.createElement('button');
+    btn.textContent = i;
+    btn.onclick = ()=>{currentPage=i; displayMovies();};
+    if(i===currentPage) btn.style.backgroundColor='#ea580c';
+    paginationContainer.appendChild(btn);
+  }
+}
+
+
+document.getElementById('searchInput').addEventListener('input', e=>{
+  const term = e.target.value.toLowerCase();
+  filteredMovies = allMovies.filter(m=>m.title.toLowerCase().includes(term));
+  currentPage=1;
+  displayMovies();
+});
+
+
+document.querySelectorAll('.category-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const cat = btn.getAttribute('data-category');
+    filteredMovies = allMovies.filter(m => cat==='all' || m.category===cat);
+    currentPage=1;
+    displayMovies();
+  });
+});
+
+
+function playTrailer(tmdbId){
+  fetch(`/api/movies/${tmdbId}/trailer`)
+    .then(res=>res.json())
+    .then(data=>{
+      if(data.url){
+        document.getElementById('modalContent').innerHTML=`<iframe width="100%" height="450" src="${data.url}" frameborder="0" allowfullscreen></iframe>`;
+        document.getElementById('modal').classList.add('active');
+      }else{ alert('Fragman bulunamadı'); }
+    });
+}
+
+function closeModal(e){
+  if(e.target.id==='modal'){
+    document.getElementById('modal').classList.remove('active');
+    document.getElementById('modalContent').innerHTML='';
+  }
+}
+</script>
+
+</body>
+</html>
